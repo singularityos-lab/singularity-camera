@@ -6,49 +6,49 @@ public void peas_register_types (GLib.TypeModule module) {
 
 namespace CameraIndicator {
 
-    public class Indicator : Gtk.Box {
+    public class Indicator : Sit.Box {
         private const string DEVICE_PREFIX = "/dev/video";
         private uint poll_id = 0;
         private CameraWatch watch;
         private string last_key = "";
-        private Gtk.Box list;
-        private Gtk.MenuButton button;
+        private Sit.Box list;
+        private Sit.MenuButton button;
 
         public Indicator () {
-            button = new Gtk.MenuButton ();
+            button = new Sit.MenuButton ();
             button.add_css_class ("flat");
             button.add_css_class ("panel-button");
             append (button);
             visible = false;
             button.tooltip_text = _("Camera in use");
 
-            var dot = new Gtk.DrawingArea ();
+            var dot = new Sit.DrawingArea ();
             dot.content_width = 10;
             dot.content_height = 10;
-            dot.valign = Gtk.Align.CENTER;
+            dot.valign = Sit.Align.CENTER;
             dot.set_draw_func ((area, cr, w, h) => {
                 cr.arc (w / 2.0, h / 2.0, double.min (w, h) / 2.0, 0, 2 * Math.PI);
                 cr.set_source_rgb (0.96, 0.47, 0.0);
                 cr.fill ();
             });
-            var icon = new Gtk.Image.from_icon_name ("camera-web-symbolic");
-            var box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
+            var icon = new Sit.Image.from_icon_name ("camera-web-symbolic");
+            var box = new Sit.Box (Sit.Orientation.HORIZONTAL, 6);
             box.append (dot);
             box.append (icon);
             button.child = box;
 
-            var content = new Gtk.Box (Gtk.Orientation.VERTICAL, 8);
+            var content = new Sit.Box (Sit.Orientation.VERTICAL, 8);
             content.margin_start = 12;
             content.margin_end = 12;
             content.margin_top = 10;
             content.margin_bottom = 10;
-            var title = new Gtk.Label (_("Camera in use"));
+            var title = new Sit.Label (_("Camera in use"));
             title.add_css_class ("heading");
             title.xalign = 0;
             content.append (title);
-            list = new Gtk.Box (Gtk.Orientation.VERTICAL, 6);
+            list = new Sit.Box (Sit.Orientation.VERTICAL, 6);
             content.append (list);
-            var pop = new Gtk.Popover ();
+            var pop = new Sit.Popover ();
             pop.child = content;
             button.popover = pop;
 
@@ -122,11 +122,11 @@ namespace CameraIndicator {
             var seen = new Gee.HashSet<string> ();
             foreach (var user in users) {
                 if (!seen.add (user.name)) continue;
-                var row = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 10);
-                var image = user.icon != null ? new Gtk.Image.from_gicon (user.icon) : new Gtk.Image.from_icon_name ("application-x-executable");
+                var row = new Sit.Box (Sit.Orientation.HORIZONTAL, 10);
+                var image = user.icon != null ? new Sit.Image.from_gicon (user.icon) : new Sit.Image.from_icon_name ("application-x-executable");
                 image.pixel_size = 32;
                 row.append (image);
-                var label = new Gtk.Label (user.name);
+                var label = new Sit.Label (user.name);
                 label.xalign = 0;
                 label.hexpand = true;
                 row.append (label);
@@ -148,7 +148,7 @@ public class CameraIndicatorPlugin : GLib.Object, Singularity.Plugin {
     public void activate (Singularity.PluginContext context) {
         this.context = context;
         indicator = new CameraIndicator.Indicator ();
-        context.add_panel_widget (indicator, Gtk.Align.END);
+        context.add_panel_widget (indicator, Sit.Align.END);
     }
 
     public void deactivate () {
@@ -160,7 +160,7 @@ public class CameraIndicatorPlugin : GLib.Object, Singularity.Plugin {
         context = null;
     }
 
-    public Gtk.Widget? get_settings_widget () {
+    public Sit.Widget? get_settings_widget () {
         return null;
     }
 }

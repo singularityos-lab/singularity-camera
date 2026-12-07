@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Singularity.Widgets;
 
 namespace Singularity.Apps.Camera {
@@ -20,7 +20,7 @@ namespace Singularity.Apps.Camera {
             minimum_baseline = natural_baseline = -1;
         }
 
-        protected override void snapshot (Gtk.Snapshot snapshot) {
+        protected override void snapshot (Sit.Snapshot snapshot) {
             if (_paintable == null) return;
             float w = get_width (), h = get_height ();
             double iw = _paintable.get_intrinsic_width (), ih = _paintable.get_intrinsic_height ();
@@ -71,7 +71,7 @@ namespace Singularity.Apps.Camera {
         private uint tick_id;
         private bool counting;
 
-        public CameraWindow (Gtk.Application app) {
+        public CameraWindow (Sit.Application app) {
             Object (application: app);
             set_default_size (960, 720);
             set_title (_("Camera"));
