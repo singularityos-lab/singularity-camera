@@ -125,7 +125,7 @@ namespace Singularity.Apps.Camera {
         private void build (bool record) throws Error {
             pipeline = new Gst.Pipeline ("camera");
             var src = devices[current].create_source ();
-            if (src == null) throw new IOError.FAILED (_("The camera could not be opened."));
+            if (src == null) throw new IOError.FAILED (_("Couldn't open the camera."));
             var convert = make ("videoconvert");
             var tee = make ("tee");
             Gst.Element? upright = null;
@@ -154,7 +154,7 @@ namespace Singularity.Apps.Camera {
             } else {
                 linked = src.link (convert);
             }
-            if (!linked || !convert.link (tee) || !tee.link (q1) || !q1.link (scale) || !scale.link (appsink)) throw new IOError.FAILED (_("The camera stream could not be set up."));
+            if (!linked || !convert.link (tee) || !tee.link (q1) || !q1.link (scale) || !scale.link (appsink)) throw new IOError.FAILED (_("Couldn't set up the camera stream."));
             if (record) {
                 var q2 = make ("queue");
                 var vconv = make ("videoconvert", "record-convert");
@@ -167,7 +167,7 @@ namespace Singularity.Apps.Camera {
                 var fsink = make ("filesink");
                 fsink.set ("location", recording_path);
                 pipeline.add_many (q2, vconv, enc, mux, fsink);
-                if (!tee.link (q2) || !q2.link (vconv) || !vconv.link (enc) || !enc.link (mux) || !mux.link (fsink)) throw new IOError.FAILED (_("Video recording could not be set up."));
+                if (!tee.link (q2) || !q2.link (vconv) || !vconv.link (enc) || !enc.link (mux) || !mux.link (fsink)) throw new IOError.FAILED (_("Couldn't set up video recording."));
                 if (record_audio) try {
                     audio_src = make ("autoaudiosrc");
                     var aconv = make ("audioconvert");
@@ -290,7 +290,7 @@ namespace Singularity.Apps.Camera {
         public string? take_photo (bool mirror) throws Error {
             if (last == null) throw new IOError.FAILED (_("There is no picture from the camera yet."));
             var tex = to_texture (last);
-            if (tex == null) throw new IOError.FAILED (_("The picture could not be read."));
+            if (tex == null) throw new IOError.FAILED (_("Couldn't read the picture."));
             var downloader = new Gdk.TextureDownloader (tex);
             downloader.set_format (Gdk.MemoryFormat.R8G8B8);
             size_t stride;
@@ -303,7 +303,7 @@ namespace Singularity.Apps.Camera {
             } catch (Error e) {
                 warning ("camera: %s", e.message);
                 FileUtils.remove (path);
-                throw new IOError.FAILED (_("The photo could not be saved."));
+                throw new IOError.FAILED (_("Couldn't save the photo."));
             }
             return path;
         }

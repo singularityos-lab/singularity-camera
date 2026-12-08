@@ -261,7 +261,7 @@ namespace Singularity.Apps.Camera {
             var wp = new WelcomePage ();
             wp.app_icon_name = "dev.sinty.camera";
             wp.title = _("Camera");
-            wp.subtitle = _("No camera found. Connect a camera, or check that it is turned on and not used by another app.");
+            wp.subtitle = _("No camera found. Check that it is connected, on, and not in use by another app.");
             wp.add_action ("camera-web", _("Look Again"), _("Search for cameras once more"), () => {
                 engine.devices_changed ();
             });
