@@ -63,7 +63,7 @@ namespace Singularity.Apps.Camera {
         public int height { get; private set; }
         public string error_message { get; private set; default = ""; }
 
-        public signal void frame (Gdk.Texture texture);
+        public signal void frame (Sit.Texture texture);
         public signal void devices_changed ();
         public signal void recording_saved (string path);
         public signal void failed (string message);
@@ -246,7 +246,7 @@ namespace Singularity.Apps.Camera {
             if (tex != null) frame (tex);
         }
 
-        public Gdk.Texture? to_texture (Gst.Sample sample) {
+        public Sit.Texture? to_texture (Gst.Sample sample) {
             var caps = sample.get_caps ();
             unowned Gst.Structure st = caps.get_structure (0);
             int w, h;
@@ -262,7 +262,7 @@ namespace Singularity.Apps.Camera {
             if (video.from_caps (caps)) stride = video.stride[0];
             var bytes = new Bytes (map.data);
             buffer.unmap (map);
-            return new Gdk.MemoryTexture (w, h, Gdk.MemoryFormat.R8G8B8A8, bytes, stride);
+            return new Sit.MemoryTexture (w, h, Sit.MemoryFormat.R8G8B8A8, bytes, stride);
         }
 
         public void stop () {
@@ -291,8 +291,8 @@ namespace Singularity.Apps.Camera {
             if (last == null) throw new IOError.FAILED (_("There is no picture from the camera yet."));
             var tex = to_texture (last);
             if (tex == null) throw new IOError.FAILED (_("Couldn't read the picture."));
-            var downloader = new Gdk.TextureDownloader (tex);
-            downloader.set_format (Gdk.MemoryFormat.R8G8B8);
+            var downloader = new Sit.TextureDownloader (tex);
+            downloader.set_format (Sit.MemoryFormat.R8G8B8);
             size_t stride;
             var bytes = downloader.download_bytes (out stride);
             var pix = new Gdk.Pixbuf.from_bytes (bytes, Gdk.Colorspace.RGB, false, 8, tex.width, tex.height, (int) stride);

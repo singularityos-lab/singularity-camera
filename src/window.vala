@@ -5,9 +5,9 @@ namespace Singularity.Apps.Camera {
 
     public class LastShot : Widget {
         private const int SIZE = 52;
-        private Gdk.Paintable? _paintable;
+        private Sit.Paintable? _paintable;
 
-        public Gdk.Paintable? paintable {
+        public Sit.Paintable? paintable {
             get { return _paintable; }
             set {
                 _paintable = value;
@@ -28,7 +28,7 @@ namespace Singularity.Apps.Camera {
             double scale = double.max (w / iw, h / ih);
             double dw = iw * scale, dh = ih * scale;
             var rect = Graphene.Rect ().init (0, 0, w, h);
-            var rounded = Gsk.RoundedRect ().init_from_rect (rect, 12);
+            var rounded = Sit.RoundedRect ().init_from_rect (rect, 12);
             snapshot.push_rounded_clip (rounded);
             snapshot.save ();
             snapshot.translate (Graphene.Point ().init ((float) ((w - dw) / 2), (float) ((h - dh) / 2)));
@@ -54,11 +54,11 @@ namespace Singularity.Apps.Camera {
         private Box qr_pill;
         private Label qr_label;
         private string qr_text = "";
-        private Gdk.Texture? qr_frame = null;
+        private Sit.Texture? qr_frame = null;
         private int64 qr_scanned_at = 0;
         private int64 qr_seen_at = 0;
         private Singularity.Widgets.LiveTextSession? live_text = null;
-        private Gdk.Texture? last_frame = null;
+        private Sit.Texture? last_frame = null;
         private Box flash;
         private Button timer_bubble;
         private uint aspect_id;
@@ -137,7 +137,7 @@ namespace Singularity.Apps.Camera {
             });
             var keys = new EventControllerKey ();
             keys.key_pressed.connect ((keyval, code, st) => {
-                if (keyval == Gdk.Key.space || keyval == Gdk.Key.Return) {
+                if (keyval == Sit.Key.space || keyval == Sit.Key.Return) {
                     shoot ();
                     return true;
                 }
@@ -190,7 +190,7 @@ namespace Singularity.Apps.Camera {
             set_action_enabled ("switch-camera", live && engine.devices.size > 1);
         }
 
-        private void scan_qr (Gdk.Texture tex) {
+        private void scan_qr (Sit.Texture tex) {
             int64 now = get_monotonic_time ();
             if (now - qr_scanned_at < 500000) return;
             qr_scanned_at = now;
@@ -227,9 +227,9 @@ namespace Singularity.Apps.Camera {
 
         private void open_qr () {
             if (qr_frame == null) return;
-            string dir = Path.build_filename (Environment.get_user_cache_dir (), "singularity", "camera-qr");
+            string dir = GLib.Path.build_filename (Environment.get_user_cache_dir (), "singularity", "camera-qr");
             DirUtils.create_with_parents (dir, 0700);
-            string path = Path.build_filename (dir, "code.png");
+            string path = GLib.Path.build_filename (dir, "code.png");
             if (!qr_frame.save_to_png (path)) return;
             Singularity.ShareTargets.activate_app_action.begin ("dev.sinty.qrcodes", "scan-image", new Variant.strv ({ File.new_for_path (path).get_uri () }));
         }
@@ -615,8 +615,8 @@ namespace Singularity.Apps.Camera {
 
         private void find_last () {
             string[] dirs = {
-                Path.build_filename (Environment.get_user_special_dir (UserDirectory.PICTURES) ?? Environment.get_home_dir (), "Camera"),
-                Path.build_filename (Environment.get_user_special_dir (UserDirectory.VIDEOS) ?? Environment.get_home_dir (), "Camera")
+                GLib.Path.build_filename (Environment.get_user_special_dir (UserDirectory.PICTURES) ?? Environment.get_home_dir (), "Camera"),
+                GLib.Path.build_filename (Environment.get_user_special_dir (UserDirectory.VIDEOS) ?? Environment.get_home_dir (), "Camera")
             };
             int64 best = 0;
             foreach (string d in dirs) {
@@ -624,7 +624,7 @@ namespace Singularity.Apps.Camera {
                     var dir = Dir.open (d);
                     string? n;
                     while ((n = dir.read_name ()) != null) {
-                        string p = Path.build_filename (d, n);
+                        string p = GLib.Path.build_filename (d, n);
                         Posix.Stat st;
                         if (Posix.stat (p, out st) == 0 && (int64) st.st_mtime > best) {
                             best = (int64) st.st_mtime;
@@ -639,9 +639,9 @@ namespace Singularity.Apps.Camera {
 
         private async void load_thumbnail (string path) {
             try {
-                var tex = yield Singularity.Async.run<Gdk.Texture> ((c) => {
+                var tex = yield Singularity.Async.run<Sit.Texture> ((c) => {
                     var pix = new Gdk.Pixbuf.from_file_at_scale (path, 120, 120, true);
-                    return Gdk.Texture.for_pixbuf (pix);
+                    return Singularity.Imaging.texture_from_pixbuf (pix);
                 }, Singularity.Async.Qos.USER, Singularity.Async.scope_of (this));
                 if (last_path == path) last_picture.paintable = tex;
             } catch (Error e) {
@@ -664,7 +664,7 @@ namespace Singularity.Apps.Camera {
 
         private void open_folder () {
             string base_dir = Environment.get_user_special_dir (UserDirectory.PICTURES) ?? Environment.get_home_dir ();
-            string dir = Path.build_filename (base_dir, "Camera");
+            string dir = GLib.Path.build_filename (base_dir, "Camera");
             DirUtils.create_with_parents (dir, 0755);
             new FileLauncher (File.new_for_path (dir)).launch.begin (this, null);
         }
