@@ -39,7 +39,7 @@ struct CameraDevice implements col.Cloner<CameraDevice> {
         if !self.Device.IsSome() return media.ParseBin(self.Description)
         const source = cells.Peek<media.MediaDevice, Option<media.Element>>(self.Device, .None, fn(device media.MediaDevice) Option<media.Element> {
             device.CreateElement("source")
-        }) else { return .Err(i18n.Tr("Couldn't open the camera.")) }
+        }) else { return .Err(Tr("Couldn't open the camera.")) }
         .Ok(source)
     }
 }
@@ -226,9 +226,9 @@ struct CameraEngine {
     }
 
     fn build(self, record bool) Result<void, String> {
-        const device = self.currentDevice() else { return .Err(i18n.Tr("Couldn't open the camera.")) }
+        const device = self.currentDevice() else { return .Err(Tr("Couldn't open the camera.")) }
         const graph = media.NewPipeline("camera") else {
-            return .Err(i18n.Fill1(i18n.Tr("The %s component of GStreamer is missing."), "pipeline"))
+            return .Err(i18n.Fill1(Tr("The %s component of GStreamer is missing."), "pipeline"))
         }
         const kept = graph.Share()
         var pending Option<media.Element> = .Some(kept)
@@ -251,7 +251,7 @@ struct CameraEngine {
         discard graph.Add(scale)
         discard graph.Add(sink)
         if !linkSource(graph, device, source, convert) || !convert.Link(tee) || !tee.Link(queue) || !queue.Link(scale) || !scale.Link(sink) {
-            return .Err(i18n.Tr("Couldn't set up the camera stream."))
+            return .Err(Tr("Couldn't set up the camera stream."))
         }
         if record {
             self.buildRecording(graph, tee) else problem { return .Err(problem) }
@@ -302,7 +302,7 @@ struct CameraEngine {
         discard graph.Add(mux)
         discard graph.Add(file)
         if !tee.Link(queue) || !queue.Link(convert) || !convert.Link(encoder) || !encoder.Link(mux) || !mux.Link(file) {
-            return .Err(i18n.Tr("Couldn't set up video recording."))
+            return .Err(Tr("Couldn't set up video recording."))
         }
         if audio {
             var source = addAudio(graph, mux)
@@ -391,10 +391,10 @@ struct CameraEngine {
 
     /// Saves the last picture of the camera and returns its path.
     fn TakePhoto(self, mirror bool) Result<String, String> {
-        const sample = self.lastSample() else { return .Err(i18n.Tr("There is no picture from the camera yet.")) }
-        const picture = photoRaster(sample, mirror) else { return .Err(i18n.Tr("Couldn't read the picture.")) }
+        const sample = self.lastSample() else { return .Err(Tr("There is no picture from the camera yet.")) }
+        const picture = photoRaster(sample, mirror) else { return .Err(Tr("Couldn't read the picture.")) }
         const path = nextPath("photo", "IMG", "jpg")
-        const failed = i18n.Tr("Couldn't save the photo.")
+        const failed = Tr("Couldn't save the photo.")
         const encoded = imaging.EncodeJpeg(picture, 92) else { return .Err(failed) }
         const data = encoded.ToBytes() else { return .Err(failed) }
         gio.FileSetContents(path, data) else error {
@@ -536,7 +536,7 @@ methods CameraEngine {
 fn makeElement(factory String, name String) Result<media.Element, String> {
     const made = if text.ByteLen(name) == 0 { media.NewElement(factory) } else { media.NewNamedElement(factory, name) }
     const element = made else {
-        return .Err(i18n.Fill1(i18n.Tr("The %s component of GStreamer is missing."), factory))
+        return .Err(i18n.Fill1(Tr("The %s component of GStreamer is missing."), factory))
     }
     .Ok(element)
 }

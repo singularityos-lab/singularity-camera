@@ -162,42 +162,42 @@ fn cameraMenubar() sit.Menu {
     const menu = sit.NewMenu()
     const file = sit.NewMenu()
     file.AppendSection(.None, sinty.MenuOf([
-        sinty.NewMenuLine(i18n.Tr("Open Last Shot"), "win.open-last"),
-        sinty.NewMenuLine(i18n.Tr("Open Camera Folder"), "win.open-folder")
+        sinty.NewMenuLine(Tr("Open Last Shot"), "win.open-last"),
+        sinty.NewMenuLine(Tr("Open Camera Folder"), "win.open-folder")
     ]))
     file.AppendSection(.None, sinty.MenuOf([
-        sinty.NewMenuLine(i18n.Tr("Close Window"), "win.close"),
-        sinty.NewMenuLine(i18n.Tr("Quit"), "app.quit")
+        sinty.NewMenuLine(Tr("Close Window"), "win.close"),
+        sinty.NewMenuLine(Tr("Quit"), "app.quit")
     ]))
-    menu.AppendSubmenu(.Some(i18n.Tr("File")), file)
-    menu.AppendSubmenu(.Some(i18n.Tr("Edit")), sinty.MenuOf([sinty.NewMenuLine(i18n.Tr("Settings"), "app.settings")]))
-    menu.AppendSubmenu(.Some(i18n.Tr("View")), sinty.MenuOf([sinty.NewMenuLine(i18n.Tr("Fullscreen"), "win.fullscreen")]))
+    menu.AppendSubmenu(.Some(Tr("File")), file)
+    menu.AppendSubmenu(.Some(Tr("Edit")), sinty.MenuOf([sinty.NewMenuLine(Tr("Settings"), "app.settings")]))
+    menu.AppendSubmenu(.Some(Tr("View")), sinty.MenuOf([sinty.NewMenuLine(Tr("Fullscreen"), "win.fullscreen")]))
     const camera = sit.NewMenu()
     camera.AppendSection(.None, sinty.MenuOf([
-        sinty.NewMenuLine(i18n.Tr("Capture"), "win.shoot"),
-        sinty.NewMenuLine(i18n.Tr("Photo"), "win.mode::photo"),
-        sinty.NewMenuLine(i18n.Tr("Video"), "win.mode::video")
+        sinty.NewMenuLine(Tr("Capture"), "win.shoot"),
+        sinty.NewMenuLine(Tr("Photo"), "win.mode::photo"),
+        sinty.NewMenuLine(Tr("Video"), "win.mode::video")
     ]))
     const setup = sit.NewMenu()
-    setup.AppendSubmenu(.Some(i18n.Tr("Timer")), sinty.MenuOf([
-        sinty.NewMenuLine(i18n.Tr("Off"), "win.timer(0)"),
-        sinty.NewMenuLine(i18n.Tr("3 Seconds"), "win.timer(3)"),
-        sinty.NewMenuLine(i18n.Tr("10 Seconds"), "win.timer(10)")
+    setup.AppendSubmenu(.Some(Tr("Timer")), sinty.MenuOf([
+        sinty.NewMenuLine(Tr("Off"), "win.timer(0)"),
+        sinty.NewMenuLine(Tr("3 Seconds"), "win.timer(3)"),
+        sinty.NewMenuLine(Tr("10 Seconds"), "win.timer(10)")
     ]))
-    setup.Append(.Some(i18n.Tr("Mirror Preview")), .Some("win.mirror"))
+    setup.Append(.Some(Tr("Mirror Preview")), .Some("win.mirror"))
     camera.AppendSection(.None, setup)
     camera.AppendSection(.None, sinty.MenuOf([
-        sinty.NewMenuLine(i18n.Tr("Switch Camera"), "win.switch-camera"),
-        sinty.NewMenuLine(i18n.Tr("Look for Cameras Again"), "win.rescan")
+        sinty.NewMenuLine(Tr("Switch Camera"), "win.switch-camera"),
+        sinty.NewMenuLine(Tr("Look for Cameras Again"), "win.rescan")
     ]))
-    menu.AppendSubmenu(.Some(i18n.Tr("Camera")), camera)
+    menu.AppendSubmenu(.Some(Tr("Camera")), camera)
     menu
 }
 
 fn main(args [String]) i32 {
     i18n.SetLocale("singularity-camera", i18n.ProgramLocaleDirectory())
     sit.ThemeForceScheme(true)
-    sinty.RunApp<CameraApp>("dev.sinty.camera", "singularity-camera", i18n.Tr("Camera"), true, args, fn(host sinty.AppHost) CameraApp {
+    sinty.RunApp<CameraApp>("dev.sinty.camera", "singularity-camera", Tr("Camera"), true, args, fn(host sinty.AppHost) CameraApp {
         CameraApp {
             holder = WindowHolder { host = host held = cells.NewCell<heldWindow>(heldWindow { window = .None mode = "" }) }
         }

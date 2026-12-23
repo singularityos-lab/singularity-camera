@@ -338,7 +338,7 @@ struct CameraWindow {
         }
         const bubble = cells.Read<cameraState, Option<sit.Button>>(self.state, fn(state cameraState) Option<sit.Button> { state.mirrorBubble })
         match bubble {
-            Some(button): button.SetTooltipText(if mirror { i18n.Tr("Preview Is Mirrored") } else { i18n.Tr("Preview Is Not Mirrored") })
+            Some(button): button.SetTooltipText(if mirror { Tr("Preview Is Mirrored") } else { Tr("Preview Is Not Mirrored") })
             None: {}
         }
         self.setActionState("mirror", gvariant.Bool(mirror))
@@ -355,7 +355,7 @@ struct CameraWindow {
 
     fn applyTimer(self, seconds i32) void {
         self.setTimer(seconds)
-        self.showToast(if seconds == 0 { i18n.Tr("Timer off") } else { i18n.Fill1(i18n.Tr("Timer %d seconds"), wholeText(seconds)) })
+        self.showToast(if seconds == 0 { Tr("Timer off") } else { i18n.Fill1(Tr("Timer %d seconds"), wholeText(seconds)) })
     }
 
     fn setTimer(self, seconds i32) void {
@@ -363,7 +363,7 @@ struct CameraWindow {
         self.setActionState("timer", gvariant.Int32(seconds))
         const bubble = cells.Read<cameraState, Option<sit.Button>>(self.state, fn(state cameraState) Option<sit.Button> { state.timerBubble })
         const button = bubble else { return }
-        button.SetTooltipText(if seconds == 0 { i18n.Tr("Timer: Off") } else { i18n.Fill1(i18n.Tr("Timer: %d Seconds"), wholeText(seconds)) })
+        button.SetTooltipText(if seconds == 0 { Tr("Timer: Off") } else { i18n.Fill1(Tr("Timer: %d Seconds"), wholeText(seconds)) })
         if seconds > 0 {
             button.AddCssClass("camera-timer-on")
         } else {
@@ -374,10 +374,10 @@ struct CameraWindow {
     /// Says why the window cannot move to another device now, if it cannot.
     fn PrepareMove(self) Result<void, sinty.MigrationError> {
         if self.engine.Recording() {
-            return .Err(sinty.MigrationError { Failure = .Unsupported Message = i18n.Tr("Stop the recording before moving Camera") })
+            return .Err(sinty.MigrationError { Failure = .Unsupported Message = Tr("Stop the recording before moving Camera") })
         }
         if self.isCounting() {
-            return .Err(sinty.MigrationError { Failure = .Unsupported Message = i18n.Tr("Wait for the timer to take the photo before moving Camera") })
+            return .Err(sinty.MigrationError { Failure = .Unsupported Message = Tr("Wait for the timer to take the photo before moving Camera") })
         }
         .Ok
     }
@@ -433,13 +433,13 @@ struct CameraWindow {
         const photo = self.parts.PhotoMode.GetActive()
         if recording {
             shutter.AddCssClass("recording")
-            shutter.SetTooltipText(i18n.Tr("Stop Recording (Space)"))
+            shutter.SetTooltipText(Tr("Stop Recording (Space)"))
             self.parts.ShutterTime.SetVisible(true)
             self.startTicking()
         } else {
             shutter.RemoveCssClass("recording")
             self.parts.ShutterTime.SetVisible(false)
-            shutter.SetTooltipText(if photo { i18n.Tr("Take a Photo (Space)") } else { i18n.Tr("Start Recording (Space)") })
+            shutter.SetTooltipText(if photo { Tr("Take a Photo (Space)") } else { Tr("Start Recording (Space)") })
         }
         if photo {
             shutter.RemoveCssClass("video")
@@ -697,12 +697,12 @@ fn recordingTime(seconds i64) String {
 fn describeQr(code String) String {
     if text.StartsWith(code, "WIFI:") {
         const network = wifiName(code)
-        if text.ByteLen(network) > 0 return i18n.Fill1(i18n.Tr("Wi-Fi network %s"), network)
-        return i18n.Tr("Wi-Fi network")
+        if text.ByteLen(network) > 0 return i18n.Fill1(Tr("Wi-Fi network %s"), network)
+        return Tr("Wi-Fi network")
     }
-    if text.StartsWith(code, "BEGIN:VCARD") || text.StartsWith(code, "MECARD:") return i18n.Tr("Contact card")
-    if text.StartsWith(code, "BEGIN:VEVENT") || text.StartsWith(code, "BEGIN:VCALENDAR") return i18n.Tr("Calendar event")
-    if text.StartsWith(code, "otpauth://") return i18n.Tr("Two-factor code")
+    if text.StartsWith(code, "BEGIN:VCARD") || text.StartsWith(code, "MECARD:") return Tr("Contact card")
+    if text.StartsWith(code, "BEGIN:VEVENT") || text.StartsWith(code, "BEGIN:VCALENDAR") return Tr("Calendar event")
+    if text.StartsWith(code, "otpauth://") return Tr("Two-factor code")
     texts.Replace(code, "\n", " ")
 }
 
@@ -746,7 +746,7 @@ task openFile(window sit.Window, $path String) void {
 
 /// Creates the window with the camera running, or with the page shown when there is none.
 fn NewCameraWindow(host sinty.AppHost) CameraWindow {
-    const app = host.NewWindow(i18n.Tr("Camera"), 960, 720)
+    const app = host.NewWindow(Tr("Camera"), 960, 720)
     const engine = NewCameraEngine()
     const lastShot = newLastShot()
     const parts = buildParts(lastShot)
@@ -831,12 +831,12 @@ fn buildParts(lastShot LastShot) cameraParts {
     countdown.SetCanTarget(false)
     const lastButton = sit.NewButton()
     lastButton.AddCssClass("camera-last")
-    lastButton.SetTooltipText(i18n.Tr("Open Last Shot"))
+    lastButton.SetTooltipText(Tr("Open Last Shot"))
     lastButton.SetChild(lastShot.Widget)
     lastButton.SetValign(.Center)
     const shutter = sit.NewButton()
     shutter.AddCssClass("camera-shutter")
-    shutter.SetTooltipText(i18n.Tr("Take a Photo (Space)"))
+    shutter.SetTooltipText(Tr("Take a Photo (Space)"))
     const inner = sit.NewBox(.Vertical, 0)
     inner.AddCssClass("camera-shutter-inner")
     inner.SetHalign(.Center)
@@ -846,15 +846,15 @@ fn buildParts(lastShot LastShot) cameraParts {
     const shutterTime = sit.NewLabel("")
     shutterTime.AddCssClass("camera-time")
     shutterTime.SetVisible(false)
-    const photoMode = sit.NewToggleButtonWithLabel(i18n.Tr("Photo"))
-    const videoMode = sit.NewToggleButtonWithLabel(i18n.Tr("Video"))
+    const photoMode = sit.NewToggleButtonWithLabel(Tr("Photo"))
+    const videoMode = sit.NewToggleButtonWithLabel(Tr("Video"))
     videoMode.SetGroup(photoMode)
     photoMode.SetActive(true)
     photoMode.AddCssClass("camera-mode")
     videoMode.AddCssClass("camera-mode")
     const switchButton = sit.NewButtonFromIconName("camera-switch-symbolic")
     switchButton.AddCssClass("camera-round")
-    switchButton.SetTooltipText(i18n.Tr("Switch Camera"))
+    switchButton.SetTooltipText(Tr("Switch Camera"))
     switchButton.SetValign(.Center)
     const pill = sit.NewBox(.Horizontal, 8)
     pill.AddCssClass("camera-qr-pill")
@@ -896,15 +896,15 @@ fn buildParts(lastShot LastShot) cameraParts {
 fn buildWelcome(window CameraWindow) sit.Box {
     const page = sinty.NewWelcomePage(
         "dev.sinty.camera",
-        i18n.Tr("Camera"),
-        i18n.Tr("No camera found. Check that it is connected, on, and not in use by another app.")
+        Tr("Camera"),
+        Tr("No camera found. Check that it is connected, on, and not in use by another app.")
     )
     const engine = window.engine.Clone()
-    page.AddAction("camera-web", i18n.Tr("Look Again"), i18n.Tr("Search for cameras once more"), fn() void capture($engine) {
+    page.AddAction("camera-web", Tr("Look Again"), Tr("Search for cameras once more"), fn() void capture($engine) {
         engine.DevicesChanged()
     })
     const opener = window.Clone()
-    page.AddAction("folder-pictures", i18n.Tr("Photos and Videos"), i18n.Tr("Open the folder with your shots"), fn() void capture($opener) {
+    page.AddAction("folder-pictures", Tr("Photos and Videos"), Tr("Open the folder with your shots"), fn() void capture($opener) {
         opener.openFolder()
     })
     page.Root
@@ -964,7 +964,7 @@ fn buildQrPill(window CameraWindow) void {
     icon.SetPixelSize(24)
     pill.Append(icon)
     pill.Append(window.parts.QrLabel)
-    const launch = sit.NewButtonWithLabel(i18n.Tr("Open in QR Codes"))
+    const launch = sit.NewButtonWithLabel(Tr("Open in QR Codes"))
     launch.AddCssClass("pill")
     launch.AddCssClass("suggested-action")
     launch.SetVisible(sinty.HasApp("dev.sinty.qrcodes"))
@@ -973,8 +973,8 @@ fn buildQrPill(window CameraWindow) void {
     pill.Append(launch)
     const copy = sit.NewButtonFromIconName("edit-copy-symbolic")
     copy.AddCssClass("flat")
-    copy.SetTooltipText(i18n.Tr("Copy"))
-    sit.UpdateAccessibleText(copy, .Label, i18n.Tr("Copy"))
+    copy.SetTooltipText(Tr("Copy"))
+    sit.UpdateAccessibleText(copy, .Label, Tr("Copy"))
     const copier = window.Clone()
     discard copy.OnClicked(fn() void capture($copier) {
         const code = cells.Read<cameraState, String>(copier.state, fn(state cameraState) String { text.Copy(state.qrText) })
@@ -1008,16 +1008,16 @@ fn buildLiveText(window CameraWindow) void {
 fn addBubbles(window CameraWindow) void {
     const app = window.App
     const cycler = window.Clone()
-    const timer = app.AddBubbleIcon("camera-timer-symbolic", i18n.Tr("Timer: Off"), fn() void capture($cycler) { cycler.cycleTimer() })
+    const timer = app.AddBubbleIcon("camera-timer-symbolic", Tr("Timer: Off"), fn() void capture($cycler) { cycler.cycleTimer() })
     const flipper = window.Clone()
-    const mirror = app.AddBubbleIcon("camera-mirror-symbolic", i18n.Tr("Mirror Preview"), fn() void capture($flipper) {
+    const mirror = app.AddBubbleIcon("camera-mirror-symbolic", Tr("Mirror Preview"), fn() void capture($flipper) {
         const command = flipper.command("mirror") else { return }
         command.Activate(.None)
     })
     const opener = window.Clone()
-    discard app.AddBubbleIcon("folder-pictures-symbolic", i18n.Tr("Open Camera Folder"), fn() void capture($opener) { opener.openFolder() })
+    discard app.AddBubbleIcon("folder-pictures-symbolic", Tr("Open Camera Folder"), fn() void capture($opener) { opener.openFolder() })
     const sharer = window.Clone()
-    discard app.AddBubbleIcon("singularity-share-symbolic", i18n.Tr("Share the Last Photo or Video"), fn() void capture($sharer) { sharer.shareLast() })
+    discard app.AddBubbleIcon("singularity-share-symbolic", Tr("Share the Last Photo or Video"), fn() void capture($sharer) { sharer.shareLast() })
     window.state.Edit(fn(&state cameraState) void capture(timer, mirror) {
         state.timerBubble = .Some(timer)
         state.mirrorBubble = .Some(mirror)
