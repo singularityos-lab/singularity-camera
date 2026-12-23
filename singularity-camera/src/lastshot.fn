@@ -1,0 +1,71 @@
+package main
+
+import reals
+import sinty.cells
+import sit
+
+fn lastShotSize() i32 { 52 }
+
+struct shownShot {
+    texture Option<sit.Texture>
+
+    fn drop(&self) void {
+        match self.texture {
+            Some(texture): sit.ReleasePaintable(texture)
+            None: {}
+        }
+    }
+}
+
+/// The rounded thumbnail of the last photo or video; it fills its square and crops the longer side.
+struct LastShot {
+    Widget sit.CustomWidget
+    shown cells.Cell<shownShot>
+
+    fn Clone(self) LastShot {
+        LastShot { Widget = self.Widget shown = self.shown.Clone() }
+    }
+
+    /// Shows a texture and takes it over.
+    fn SetTexture(self, texture sit.Texture) void {
+        const previous = cells.Change<shownShot, Option<sit.Texture>>(self.shown, fn(&shot shownShot) Option<sit.Texture> capture(texture) {
+            replace shot.texture with .Some(texture)
+        })
+        self.Widget.QueueDraw()
+        match previous {
+            Some(old): sit.ReleasePaintable(old)
+            None: {}
+        }
+    }
+}
+
+fn newLastShot() LastShot {
+    const widget = sit.NewCustomWidget("widget")
+    const shown = cells.NewCell<shownShot>(shownShot { texture = .None })
+    widget.OnMeasure(fn(orientation sit.Orientation, size i32) sit.CustomMeasure {
+        discard orientation
+        discard size
+        sit.CustomMeasure { Minimum = lastShotSize() Natural = lastShotSize() MinimumBaseline = -1 NaturalBaseline = -1 }
+    })
+    const drawn = shown.Clone()
+    widget.OnDraw(fn(snapshot sit.Snapshot, width i32, height i32) void capture($drawn) {
+        const texture = cells.Read<shownShot, Option<sit.Texture>>(drawn, fn(shot shownShot) Option<sit.Texture> { shot.texture }) else { return }
+        drawShot(snapshot, texture, f64.From(width), f64.From(height))
+    })
+    LastShot { Widget = widget shown = shown }
+}
+
+fn drawShot(snapshot sit.Snapshot, texture sit.Texture, width f64, height f64) void {
+    const across = f64.From(texture.GetWidth())
+    const down = f64.From(texture.GetHeight())
+    if across <= 0.0 || down <= 0.0 return
+    const scale = reals.Larger(width / across, height / down)
+    const wide = across * scale
+    const tall = down * scale
+    snapshot.PushRoundedClip(0.0, 0.0, width, height, 12.0)
+    snapshot.Save()
+    snapshot.Translate((width - wide) / 2.0, (height - tall) / 2.0)
+    snapshot.AppendPaintable(texture, wide, tall)
+    snapshot.Restore()
+    snapshot.Pop()
+}

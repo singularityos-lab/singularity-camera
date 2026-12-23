@@ -1,0 +1,38 @@
+package main
+
+test "sensor rotation is kept between 0 and 359" {
+    expect(normalRotation(90) == 90)
+    expect(normalRotation(450) == 90)
+    expect(normalRotation(-90) == 270)
+}
+
+test "leadingWhole reads the number at the start" {
+    expect(leadingWhole("180") == 180)
+    expect(leadingWhole(" -90 degrees") == -90)
+    expect(leadingWhole("none") == 0)
+}
+
+test "turned sensors are flipped upright" {
+    match flipDirection(90) {
+        Some(direction): expect(direction == "90r")
+        None: expect(false)
+    }
+    match flipDirection(0) {
+        Some(direction): {
+            discard direction
+            expect(false)
+        }
+        None: {}
+    }
+}
+
+test "recording time shows minutes and padded seconds" {
+    expect(recordingTime(5) == "0:05")
+    expect(recordingTime(75) == "1:15")
+}
+
+test "codes are described by their kind" {
+    expect(wifiName("WIFI:S:Home;T:WPA;P:secret;;") == "Home")
+    expect(wifiName("WIFI:T:WPA;;") == "")
+    expect(describeQr("one\ntwo") == "one two")
+}

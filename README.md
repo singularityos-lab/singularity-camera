@@ -9,9 +9,8 @@ Camera for the [Singularity Desktop Environment](https://github.com/singularityo
 ## Requirements
 
 - [Meson](https://mesonbuild.com/) ≥ 1.0
-- [Vala](https://vala.dev/) compiler
-- GTK4, libgee-0.8, gstreamer-1.0, gstreamer-app-1.0, gstreamer-video-1.0, libpeas-2
-- [libsingularity](https://github.com/singularityos-lab/libsingularity)
+- The Foundation compiler
+- GStreamer 1.x with the base and good plugins, at run time
 
 ## Build & Install
 

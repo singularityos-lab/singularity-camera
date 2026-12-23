@@ -1,4 +1,4 @@
-project('singularity-camera', ['vala', 'c'],
+project('singularity-camera', 'c',
   version: '0.1.0',
   meson_version: '>= 0.59.0'
 )
@@ -7,35 +7,67 @@ i18n = import('i18n')
 add_project_arguments('-DGETTEXT_PACKAGE="singularity-camera"', language: 'c')
 subdir('po')
 
-gtk_dep   = dependency('sit-1')
-gee_dep   = dependency('gee-0.8')
-gst_dep   = dependency('gstreamer-1.0')
-gstapp_dep = dependency('gstreamer-app-1.0')
-gstvideo_dep = dependency('gstreamer-video-1.0')
-posix_dep = meson.get_compiler('vala').find_library('posix')
-m_dep = meson.get_compiler('c').find_library('m', required: false)
+foundation_binary = get_option('foundation_binary')
 
-libsingularity_dep = dependency('singularity-1.0',
-  fallback: ['libsingularity', 'libsingularity_dep']
-)
+if get_option('legacy_vala')
+  add_languages('vala', native: false)
 
-if not meson.is_subproject() and libsingularity_dep.type_name() == 'internal'
-  libsingularity_vapi_dir = join_paths(meson.project_build_root(), 'subprojects', 'libsingularity')
-  add_project_arguments(['--vapidir=' + libsingularity_vapi_dir], language: 'vala')
+  gtk_dep   = dependency('sit-1')
+  gee_dep   = dependency('gee-0.8')
+  gst_dep   = dependency('gstreamer-1.0')
+  gstapp_dep = dependency('gstreamer-app-1.0')
+  gstvideo_dep = dependency('gstreamer-video-1.0')
+  posix_dep = meson.get_compiler('vala').find_library('posix')
+  m_dep = meson.get_compiler('c').find_library('m', required: false)
+
+  libsingularity_dep = dependency('singularity-1.0',
+    fallback: ['libsingularity', 'libsingularity_dep']
+  )
+
+  if not meson.is_subproject() and libsingularity_dep.type_name() == 'internal'
+    libsingularity_vapi_dir = join_paths(meson.project_build_root(), 'subprojects', 'libsingularity')
+    add_project_arguments(['--vapidir=' + libsingularity_vapi_dir], language: 'vala')
+  endif
+
+  gnome = import('gnome')
+  resources = gnome.compile_resources(
+    'singularity-camera-resources',
+    'resources/dev.sinty.camera.gresource.xml',
+    source_dir: meson.current_source_dir() / 'data' / 'icons',
+  )
+
+  executable('singularity-camera',
+    files('legacy/src/agent_intents.vala', 'legacy/src/camera.vala', 'legacy/src/window.vala', 'legacy/src/app.vala') + [resources],
+    dependencies: [gtk_dep, gee_dep, gst_dep, gstapp_dep, gstvideo_dep, posix_dep, m_dep, libsingularity_dep],
+    install: true
+  )
+elif foundation_binary == ''
+  foundationc = find_program('foundationc')
+  custom_target('singularity-camera',
+    output: 'singularity-camera',
+    command: [foundationc, 'build', meson.current_source_dir() / 'singularity-camera',
+              '--backend', 'llvm', '--native-link', 'sinty-system-core', '-o', '@OUTPUT@'],
+    build_always_stale: true,
+    build_by_default: true,
+    install: true,
+    install_dir: get_option('bindir')
+  )
+else
+  install_data(foundation_binary,
+    rename: 'singularity-camera',
+    install_mode: 'rwxr-xr-x',
+    install_dir: get_option('bindir')
+  )
 endif
 
-gnome = import('gnome')
-resources = gnome.compile_resources(
-  'singularity-camera-resources',
-  'resources/dev.sinty.camera.gresource.xml',
-  source_dir: meson.current_source_dir() / 'data' / 'icons',
-)
-
-executable('singularity-camera',
-  files('src/agent_intents.vala', 'src/camera.vala', 'src/window.vala', 'src/app.vala') + [resources],
-  dependencies: [gtk_dep, gee_dep, gst_dep, gstapp_dep, gstvideo_dep, posix_dep, m_dep, libsingularity_dep],
-  install: true
-)
+if not get_option('legacy_vala')
+  install_data(
+    'data/icons/symbolic/camera-mirror-symbolic.svg',
+    'data/icons/symbolic/camera-switch-symbolic.svg',
+    'data/icons/symbolic/camera-timer-symbolic.svg',
+    install_dir: get_option('datadir') / 'singularity-camera' / 'icons' / 'hicolor' / 'scalable' / 'actions'
+  )
+endif
 
 install_data('data/dev.sinty.camera.desktop',
   install_dir: get_option('datadir') / 'applications'

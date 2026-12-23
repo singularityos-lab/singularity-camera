@@ -1,0 +1,677 @@
+package main
+
+import sinty
+import sinty.cells
+import sinty.collections as col
+import sinty.i18n as i18n
+import sinty.imaging as imaging
+import sinty.media as media
+import sinty.numeric as num
+import sit
+import sit.gio as gio
+import std.env
+import std.text
+import std.time
+import texts
+
+/// A camera, or the test source named by SINGULARITY_CAMERA_SOURCE.
+struct CameraDevice implements col.Cloner<CameraDevice> {
+    Name String
+    Device Option<media.MediaDevice>
+    Description String
+    Rotation i32
+
+    fn Clone(self) CameraDevice {
+        const device Option<media.MediaDevice> = match self.Device {
+            Some(found): .Some(found.Clone())
+            None: .None
+        }
+        CameraDevice {
+            Name = text.Copy(self.Name)
+            Device = device
+            Description = text.Copy(self.Description)
+            Rotation = self.Rotation
+        }
+    }
+
+    /// The videoflip direction that turns the sensor upright, or nothing.
+    fn FlipDirection(self) Option<String> {
+        flipDirection(self.Rotation)
+    }
+
+    fn CreateSource(self) Result<media.Element, String> {
+        match self.Device {
+            Some(device): {
+                const source = device.CreateElement("source") else {
+                    return .Err(i18n.Tr("Couldn't open the camera."))
+                }
+                .Ok(source)
+            }
+            None: media.ParseBin(self.Description)
+        }
+    }
+}
+
+fn flipDirection(rotation i32) Option<String> {
+    if rotation == 90 return .Some("90r")
+    if rotation == 180 return .Some("180")
+    if rotation == 270 return .Some("90l")
+    .None
+}
+
+/// Degrees between 0 and 359 from the libcamera property.
+fn normalRotation(value i32) i32 {
+    const degrees = value % 360
+    if degrees < 0 return degrees + 360
+    degrees
+}
+
+fn sensorRotation(device media.MediaDevice) i32 {
+    const property = device.Property("api.libcamera.rotation") else { return 0 }
+    normalRotation(leadingWhole(property))
+}
+
+/// Reads a whole number at the start of a text, 0 when there is none.
+fn leadingWhole(value String) i32 {
+    const trimmed = texts.Trim(value)
+    const length = text.ByteLen(trimmed)
+    var at u64 = 0
+    var negative = false
+    if text.StartsWith(trimmed, "-") {
+        negative = true
+        at = 1
+    }
+    var total = 0
+    while at < length {
+        const digit = i32.From(texts.ByteAt(trimmed, at)) else { break }
+        if digit < 48 || digit > 57 || total > 99999999 { break }
+        total = total * 10 + digit - 48
+        at += 1
+    }
+    if negative return -total
+    total
+}
+
+fn deviceOf(device media.MediaDevice) CameraDevice {
+    CameraDevice {
+        Name = device.Name()
+        Device = .Some(device.Clone())
+        Description = ""
+        Rotation = sensorRotation(device)
+    }
+}
+
+/// What the engine tells the window.
+enum EngineEvent {
+    Frame(sample media.Sample)
+    DevicesChanged
+    RecordingSaved(path String)
+    RecordingChanged
+    Failed(message String)
+}
+
+struct engineState {
+    monitor media.DeviceMonitor
+    micMonitor media.DeviceMonitor
+    deviceWatch Option<media.BusWatch>
+    recordAudio bool
+    graph Option<media.Element>
+    audioSource Option<media.Element>
+    busWatch Option<media.BusWatch>
+    frameWatch Option<media.FrameWatch>
+    last Option<media.Sample>
+    recordingPath String
+    recordStart i64
+    devices col.Vec<CameraDevice>
+    current i32
+    recording bool
+    handler Option<sinty.Callback<EngineEvent>>
+}
+
+/// Finds the cameras, shows one, takes photos and records videos.
+struct CameraEngine {
+    state cells.Cell<engineState>
+
+    fn Clone(self) CameraEngine {
+        CameraEngine { state = self.state.Clone() }
+    }
+
+    /// Runs a handler for everything the engine reports.
+    fn OnEvent(self, $handler fn(EngineEvent) void) void {
+        var pending Option<sinty.Callback<EngineEvent>> = .Some(sinty.NewCallback<EngineEvent>($handler))
+        self.state.Edit(fn(&state engineState) void capture(&pending) {
+            state.handler = replace pending with .None
+        })
+    }
+
+    fn emit(self, event EngineEvent) void {
+        const handler = cells.Read<engineState, Option<sinty.Callback<EngineEvent>>>(self.state, fn(state engineState) Option<sinty.Callback<EngineEvent>> {
+            match state.handler {
+                Some(found): .Some(found.Clone())
+                None: .None
+            }
+        }) else { return }
+        handler.Call(event)
+    }
+
+    fn Recording(self) bool {
+        cells.Read<engineState, bool>(self.state, fn(state engineState) bool { state.recording })
+    }
+
+    fn setRecording(self, recording bool) void {
+        const changed = cells.Change<engineState, bool>(self.state, fn(&state engineState) bool capture(recording) {
+            if state.recording == recording return false
+            state.recording = recording
+            true
+        })
+        if changed { self.emit(.RecordingChanged) }
+    }
+
+    fn DeviceCount(self) i32 {
+        cells.Read<engineState, i32>(self.state, fn(state engineState) i32 { state.devices.Len() })
+    }
+
+    fn HasCamera(self) bool {
+        self.DeviceCount() > 0
+    }
+
+    /// The name of the camera in use, or empty.
+    fn CurrentName(self) String {
+        const device = self.currentDevice() else { return "" }
+        text.Copy(device.Name)
+    }
+
+    fn currentDevice(self) Option<CameraDevice> {
+        cells.Read<engineState, Option<CameraDevice>>(self.state, fn(state engineState) Option<CameraDevice> {
+            state.devices.At(state.current)
+        })
+    }
+
+    /// Tells the window to look at the devices again.
+    fn DevicesChanged(self) void {
+        self.emit(.DevicesChanged)
+    }
+
+    fn refresh(self) void {
+        const testSource = environmentText("SINGULARITY_CAMERA_SOURCE")
+        self.state.Edit(fn(&state engineState) void capture(testSource) {
+            var found = col.NewVec<CameraDevice>()
+            if text.ByteLen(testSource) > 0 {
+                found.Push(CameraDevice {
+                    Name = text.Copy(testSource)
+                    Device = .None
+                    Description = text.Copy(testSource)
+                    Rotation = 0
+                })
+            }
+            var seen = texts.NewList()
+            state.monitor.Devices().Each(fn(index i32, device media.MediaDevice) void capture(&found, &seen) {
+                discard index
+                const name = device.Name()
+                if seen.Contains(name) return
+                seen.Append(name)
+                found.Push(deviceOf(device))
+            })
+            state.devices = $found
+            if state.current >= state.devices.Len() { state.current = 0 }
+        })
+    }
+
+    /// Shows the current camera.
+    fn Start(self) void {
+        self.Stop()
+        if !self.HasCamera() return
+        self.build(false) else problem {
+            self.emit(.Failed(message = text.Copy(problem)))
+            self.Stop()
+            return
+        }
+        self.play()
+    }
+
+    fn play(self) void {
+        self.state.Edit(fn(&state engineState) void {
+            match state.graph {
+                Some(graph): { discard graph.SetState(.Playing) }
+                None: {}
+            }
+        })
+    }
+
+    fn build(self, record bool) Result<void, String> {
+        const device = self.currentDevice() else { return .Err(i18n.Tr("Couldn't open the camera.")) }
+        const graph = media.NewPipeline("camera") else {
+            return .Err(i18n.Fill1(i18n.Tr("The %s component of GStreamer is missing."), "pipeline"))
+        }
+        const kept = graph.Share()
+        var pending Option<media.Element> = .Some(kept)
+        self.state.Edit(fn(&state engineState) void capture(&pending) { state.graph = replace pending with .None })
+        const source = device.CreateSource() else problem { return .Err(problem) }
+        const convert = makeElement("videoconvert", "") else problem { return .Err(problem) }
+        const tee = makeElement("tee", "") else problem { return .Err(problem) }
+        const queue = makeElement("queue", "") else problem { return .Err(problem) }
+        const scale = makeElement("videoconvert", "preview-convert") else problem { return .Err(problem) }
+        const sink = makeElement("appsink", "") else problem { return .Err(problem) }
+        discard sink.SetText("caps", "video/x-raw,format=RGBA")
+        discard sink.SetWhole("max-buffers", 1)
+        discard sink.SetFlag("drop", true)
+        discard sink.SetFlag("sync", false)
+        discard queue.SetText("leaky", "downstream")
+        discard graph.Add(source)
+        discard graph.Add(convert)
+        discard graph.Add(tee)
+        discard graph.Add(queue)
+        discard graph.Add(scale)
+        discard graph.Add(sink)
+        if !linkSource(graph, device, source, convert) || !convert.Link(tee) || !tee.Link(queue) || !queue.Link(scale) || !scale.Link(sink) {
+            return .Err(i18n.Tr("Couldn't set up the camera stream."))
+        }
+        if record {
+            self.buildRecording(graph, tee) else problem { return .Err(problem) }
+        }
+        self.watch(graph, sink)
+        .Ok
+    }
+
+    fn watch(self, graph media.Element, sink media.Element) void {
+        const engine = self.Clone()
+        const frames = media.WatchFrames(sink, fn(sample media.Sample) void capture($engine) {
+            const kept = sample.Clone()
+            var pending Option<media.Sample> = .Some(kept)
+            engine.state.Edit(fn(&state engineState) void capture(&pending) { state.last = replace pending with .None })
+            engine.emit(.Frame(sample = sample.Clone()))
+        })
+        var frameWatch Option<media.FrameWatch> = .Some(frames)
+        var busWatch Option<media.BusWatch> = .None
+        match graph.Bus() {
+            Some(bus): {
+                const listener = self.Clone()
+                busWatch = .Some(media.WatchBus($bus, fn(message media.Message) void capture($listener) { listener.onMessage(message) }))
+            }
+            None: {}
+        }
+        self.state.Edit(fn(&state engineState) void capture(&frameWatch, &busWatch) {
+            state.frameWatch = replace frameWatch with .None
+            state.busWatch = replace busWatch with .None
+        })
+    }
+
+    fn buildRecording(self, graph media.Element, tee media.Element) Result<void, String> {
+        const path = cells.Read<engineState, String>(self.state, fn(state engineState) String { text.Copy(state.recordingPath) })
+        const audio = cells.Read<engineState, bool>(self.state, fn(state engineState) bool { state.recordAudio })
+        const queue = makeElement("queue", "") else problem { return .Err(problem) }
+        const convert = makeElement("videoconvert", "record-convert") else problem { return .Err(problem) }
+        const encoder = makeElement("vp8enc", "") else problem { return .Err(problem) }
+        discard encoder.SetText("deadline", "1")
+        discard encoder.SetWhole("cpu-used", 8)
+        discard encoder.SetWhole("target-bitrate", 4000000)
+        discard encoder.SetWhole("threads", 4)
+        const mux = makeElement("webmmux", "") else problem { return .Err(problem) }
+        const file = makeElement("filesink", "") else problem { return .Err(problem) }
+        discard file.SetText("location", path)
+        discard graph.Add(queue)
+        discard graph.Add(convert)
+        discard graph.Add(encoder)
+        discard graph.Add(mux)
+        discard graph.Add(file)
+        if !tee.Link(queue) || !queue.Link(convert) || !convert.Link(encoder) || !encoder.Link(mux) || !mux.Link(file) {
+            return .Err(i18n.Tr("Couldn't set up video recording."))
+        }
+        if audio {
+            var source = addAudio(graph, mux)
+            self.state.Edit(fn(&state engineState) void capture(&source) { state.audioSource = replace source with .None })
+        }
+        .Ok
+    }
+
+    fn onMessage(self, message media.Message) void {
+        match message.Kind() {
+            Error: self.onProblem(message)
+            End: self.onEnd()
+            _: {}
+        }
+    }
+
+    fn onProblem(self, message media.Message) void {
+        const audioFailed = cells.Read<engineState, bool>(self.state, fn(state engineState) bool capture(message) {
+            if !state.recording || !state.recordAudio return false
+            match state.audioSource {
+                Some(source): message.From(source)
+                None: false
+            }
+        })
+        if !audioFailed {
+            const problem = message.Problem()
+            self.emit(.Failed(message = text.Copy(problem.Text)))
+            return
+        }
+        self.state.Edit(fn(&state engineState) void { state.recordAudio = false })
+        self.Stop()
+        self.build(true) else problem {
+            self.setRecording(false)
+            self.state.Edit(fn(&state engineState) void { state.recordingPath = "" })
+            self.emit(.Failed(message = text.Copy(problem)))
+            self.Start()
+            return
+        }
+        self.play()
+    }
+
+    fn onEnd(self) void {
+        const done = cells.Change<engineState, String>(self.state, fn(&state engineState) String {
+            replace state.recordingPath with ""
+        })
+        if text.ByteLen(done) == 0 return
+        self.setRecording(false)
+        self.state.Edit(fn(&state engineState) void {
+            match state.graph {
+                Some(graph): { discard graph.SetState(.Null) }
+                None: {}
+            }
+        })
+        self.emit(.RecordingSaved(path = text.Copy(done)))
+        const engine = self.Clone()
+        discard sit.AddIdle(sit.PriorityDefaultIdle(), fn() bool capture($engine) {
+            engine.Start()
+            false
+        })
+    }
+
+    /// Lets go of the camera.
+    fn Stop(self) void {
+        var graph Option<media.Element> = .None
+        var busWatch Option<media.BusWatch> = .None
+        var frameWatch Option<media.FrameWatch> = .None
+        self.state.Edit(fn(&state engineState) void capture(&graph, &busWatch, &frameWatch) {
+            graph = replace state.graph with .None
+            busWatch = replace state.busWatch with .None
+            frameWatch = replace state.frameWatch with .None
+            state.audioSource = .None
+        })
+        match graph {
+            Some(running): { discard running.SetState(.Null) }
+            None: {}
+        }
+        discard busWatch
+        discard frameWatch
+    }
+
+    /// Lets go of the camera and of the window that listens.
+    fn Close(self) void {
+        self.Stop()
+        var deviceWatch Option<media.BusWatch> = .None
+        self.state.Edit(fn(&state engineState) void capture(&deviceWatch) {
+            state.handler = .None
+            deviceWatch = replace state.deviceWatch with .None
+            state.monitor.Stop()
+        })
+        discard deviceWatch
+    }
+
+    /// Saves the last picture of the camera and returns its path.
+    fn TakePhoto(self, mirror bool) Result<String, String> {
+        const sample = self.lastSample() else { return .Err(i18n.Tr("There is no picture from the camera yet.")) }
+        const picture = photoRaster(sample, mirror) else { return .Err(i18n.Tr("Couldn't read the picture.")) }
+        const path = nextPath("photo", "IMG", "jpg")
+        const failed = i18n.Tr("Couldn't save the photo.")
+        const encoded = imaging.EncodeJpeg(picture, 92) else { return .Err(failed) }
+        const data = encoded.ToBytes() else { return .Err(failed) }
+        gio.FileSetContents(path, data) else error {
+            discard error
+            discard sinty.RemoveFile(path)
+            return .Err(failed)
+        }
+        .Ok(path)
+    }
+
+    /// The last picture of the camera as a texture; give it back with sit.ReleasePaintable.
+    fn LastTexture(self) Option<sit.Texture> {
+        const sample = self.lastSample() else { return .None }
+        media.SampleTexture(sample)
+    }
+
+    fn lastSample(self) Option<media.Sample> {
+        cells.Read<engineState, Option<media.Sample>>(self.state, fn(state engineState) Option<media.Sample> {
+            match state.last {
+                Some(found): .Some(found.Clone())
+                None: .None
+            }
+        })
+    }
+
+    fn StartRecording(self) Result<void, String> {
+        if self.Recording() || !self.HasCamera() return .Ok
+        const path = nextPath("video", "VID", "webm")
+        self.state.Edit(fn(&state engineState) void capture(path) {
+            state.recordingPath = text.Copy(path)
+            state.recordAudio = state.micMonitor.Devices().Len() > 0
+        })
+        self.Stop()
+        self.build(true) else problem {
+            self.state.Edit(fn(&state engineState) void { state.recordingPath = "" })
+            self.Start()
+            return .Err(problem)
+        }
+        self.play()
+        self.setRecording(true)
+        const now = time.MonotonicNow()
+        self.state.Edit(fn(&state engineState) void capture(now) { state.recordStart = now })
+        .Ok
+    }
+
+    /// Ends the recording; RecordingSaved follows once the file is complete.
+    fn StopRecording(self) void {
+        self.state.Edit(fn(&state engineState) void {
+            if !state.recording return
+            match state.graph {
+                Some(graph): { discard graph.SendEnd() }
+                None: {}
+            }
+        })
+    }
+
+    /// Whole seconds since the recording started.
+    fn RecordingSeconds(self) i64 {
+        const now = time.MonotonicNow()
+        cells.Read<engineState, i64>(self.state, fn(state engineState) i64 capture(now) {
+            if !state.recording return 0
+            (now - state.recordStart) / 1000000000
+        })
+    }
+
+    fn NextCamera(self) void {
+        if self.DeviceCount() < 2 || self.Recording() return
+        self.state.Edit(fn(&state engineState) void {
+            state.current = (state.current + 1) % state.devices.Len()
+        })
+        self.Start()
+    }
+
+    fn UseCamera(self, name String) void {
+        if self.Recording() return
+        const switched = cells.Change<engineState, bool>(self.state, fn(&state engineState) bool capture(name) {
+            var index = 0
+            while index < state.devices.Len() {
+                var matches = false
+                state.devices.Visit(index, fn(device CameraDevice) void capture(name, &matches) { matches = text.Equal(device.Name, name) })
+                if matches && index != state.current {
+                    state.current = index
+                    return true
+                }
+                index += 1
+            }
+            false
+        })
+        if switched { self.Start() }
+    }
+}
+
+/// Creates the engine and starts watching for cameras.
+fn NewCameraEngine() CameraEngine {
+    var monitor = media.NewDeviceMonitor()
+    monitor.AddFilter("Video/Source", "video/x-raw")
+    const micMonitor = media.NewDeviceMonitor()
+    micMonitor.AddFilter("Audio/Source", "")
+    const bus = monitor.Bus()
+    discard monitor.Start()
+    const engine = CameraEngine {
+        state = cells.NewCell<engineState>(engineState {
+            monitor = monitor
+            micMonitor = micMonitor
+            deviceWatch = .None
+            recordAudio = false
+            graph = .None
+            audioSource = .None
+            busWatch = .None
+            frameWatch = .None
+            last = .None
+            recordingPath = ""
+            recordStart = 0
+            devices = col.NewVec<CameraDevice>()
+            current = 0
+            recording = false
+            handler = .None
+        })
+    }
+    match bus {
+        Some(posted): {
+            const listener = engine.Clone()
+            var watch Option<media.BusWatch> = .Some(media.WatchBus($posted, fn(message media.Message) void capture($listener) {
+                match message.Kind() {
+                    DeviceAdded: listener.onDevices()
+                    DeviceRemoved: listener.onDevices()
+                    _: {}
+                }
+            }))
+            engine.state.Edit(fn(&state engineState) void capture(&watch) { state.deviceWatch = replace watch with .None })
+        }
+        None: {}
+    }
+    engine.refresh()
+    engine
+}
+
+methods CameraEngine {
+    fn onDevices(self) void {
+        self.refresh()
+        self.emit(.DevicesChanged)
+    }
+}
+
+fn makeElement(factory String, name String) Result<media.Element, String> {
+    const made = if text.ByteLen(name) == 0 { media.NewElement(factory) } else { media.NewNamedElement(factory, name) }
+    const element = made else {
+        return .Err(i18n.Fill1(i18n.Tr("The %s component of GStreamer is missing."), factory))
+    }
+    .Ok(element)
+}
+
+/// Links the camera to the converter, through a flip when the sensor is mounted turned.
+fn linkSource(graph media.Element, device CameraDevice, source media.Element, convert media.Element) bool {
+    const direction = device.FlipDirection() else { return source.Link(convert) }
+    const upright = media.NewNamedElement("videoflip", "upright") else { return source.Link(convert) }
+    discard upright.SetText("video-direction", direction)
+    const raw = media.NewNamedElement("videoconvert", "upright-convert") else { return false }
+    discard graph.Add(raw)
+    discard graph.Add(upright)
+    source.Link(raw) && raw.Link(upright) && upright.Link(convert)
+}
+
+/// Records the default microphone into mux; nothing when it cannot be set up.
+fn addAudio(graph media.Element, mux media.Element) Option<media.Element> {
+    const source = media.NewElement("autoaudiosrc") else { return .None }
+    const convert = media.NewElement("audioconvert") else { return .None }
+    const resample = media.NewElement("audioresample") else { return .None }
+    const encoder = media.NewElement("opusenc") else { return .None }
+    const queue = media.NewElement("queue") else { return .None }
+    discard graph.Add(source)
+    discard graph.Add(queue)
+    discard graph.Add(convert)
+    discard graph.Add(resample)
+    discard graph.Add(encoder)
+    if !source.Link(queue) || !queue.Link(convert) || !convert.Link(resample) || !resample.Link(encoder) || !encoder.Link(mux) return .None
+    .Some(source)
+}
+
+/// Reads an RGBA sample as an RGB picture, flipped left to right when mirror is set.
+fn photoRaster(sample media.Sample, mirror bool) Option<imaging.Raster> {
+    const picture = sample.Picture() else { return .None }
+    const width = picture.Width
+    const height = picture.Height
+    if width <= 0 || height <= 0 return .None
+    var pixels = num.NewOctets(width * height * 3)
+    const target = pixels.View()
+    const rows = u64.From(height) else { return .None }
+    const read = sample.WithData(fn(address u64, size u64) bool capture(target, width, height, rows, mirror) {
+        copyPhotoRows(target, address, size / rows, width, height, mirror)
+    })
+    if !read return .None
+    .Some(imaging.Raster { Width = width Height = height Channels = 3 Pixels = pixels })
+}
+
+fn copyPhotoRows(target num.OctetsView, address u64, stride u64, width i32, height i32, mirror bool) bool {
+    const wide = u64.From(width) else { return false }
+    if stride < wide * 4 return false
+    var row = 0
+    var line = address
+    while row < height {
+        var column = 0
+        var from = line
+        while column < width {
+            const shown = if mirror { width - 1 - column } else { column }
+            const at = (row * width + shown) * 3
+            // SAFETY: the mapped sample holds stride bytes for each of its rows and from stays inside this one.
+            unsafe {
+                const pixel = pointerFromAddress<*const u8>(usize.From(from))
+                target.Set(at, i32.From(*pixel))
+                target.Set(at + 1, i32.From(*(pixel + 1)))
+                target.Set(at + 2, i32.From(*(pixel + 2)))
+            }
+            column += 1
+            from += 4
+        }
+        row += 1
+        line += stride
+    }
+    true
+}
+
+fn environmentText(name String) String {
+    const found = env.Get(name) else { return "" }
+    match found {
+        Some(value): value
+        None: ""
+    }
+}
+
+fn specialDirectory(directory gio.UserDirectory) String {
+    match gio.GetUserSpecialDir(directory) {
+        Some(found): found
+        None: gio.HomeDirectory()
+    }
+}
+
+/// A free name for a shot in the Camera folder of Pictures or Videos.
+fn nextPath(kind String, prefix String, extension String) String {
+    const base = if kind == "video" { specialDirectory(.Videos) } else { specialDirectory(.Pictures) }
+    const directory = base + "/Camera"
+    discard gio.MkdirWithParents(directory, 493)
+    var stamp = ""
+    match gio.NewDateTimeNowLocal() {
+        Some(now): {
+            match now.Format("%Y%m%d_%H%M%S") {
+                Some(written): { stamp = written }
+                None: {}
+            }
+        }
+        None: {}
+    }
+    const stem = directory + "/" + prefix + "_" + stamp
+    var path = stem + "." + extension
+    var number u64 = 1
+    while gio.FileTest(path, gio.FileTestExists()) {
+        path = stem + "_" + texts.FormatUnsigned(number, 10) + "." + extension
+        number += 1
+    }
+    path
+}

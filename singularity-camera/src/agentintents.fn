@@ -1,0 +1,40 @@
+package main
+
+import sinty
+import texts
+
+fn noArguments() String { "{\"type\":\"object\",\"properties\":{}}" }
+
+/// Lets the system agent take photos and record videos with the open window.
+fn installIntents(host sinty.AppHost, holder WindowHolder) void {
+    const photo = holder.Clone()
+    host.AddIntent("camera_photo", "Take a photo with the open camera, on screen, and return its path.", noArguments(), .Irreversible,
+        fn(call sinty.AgentCall) void capture($photo) {
+            const path = photo.Show().AgentPhoto() else problem {
+                sinty.FailIntent(call, problem.Failure, problem.Message)
+                return
+            }
+            sinty.ReplyIntent(call, pathAnswer(path))
+        })
+    const starter = holder.Clone()
+    host.AddIntent("camera_video_start", "Start recording a video, on screen.", noArguments(), .Irreversible,
+        fn(call sinty.AgentCall) void capture($starter) { answerVideo(call, starter.Show(), true) })
+    const stopper = holder.Clone()
+    host.AddIntent("camera_video_stop", "Stop the recording.", noArguments(), .Undoable,
+        fn(call sinty.AgentCall) void capture($stopper) { answerVideo(call, stopper.Show(), false) })
+    const last = holder.Clone()
+    host.AddIntent("camera_last", "Return the path of the last shot.", noArguments(), .Read,
+        fn(call sinty.AgentCall) void capture($last) { sinty.ReplyIntent(call, pathAnswer(last.Show().AgentLast())) })
+}
+
+fn answerVideo(call sinty.AgentCall, window CameraWindow, start bool) void {
+    window.AgentVideo(start) else problem {
+        sinty.FailIntent(call, problem.Failure, problem.Message)
+        return
+    }
+    sinty.ReplyIntent(call, pathAnswer(""))
+}
+
+fn pathAnswer(path String) String {
+    "{\"path\":" + texts.JSONText(path) + "}"
+}
