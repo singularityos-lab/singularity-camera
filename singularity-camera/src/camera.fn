@@ -239,11 +239,11 @@ struct CameraEngine {
         const queue = makeElement("queue", "") else problem { return .Err(problem) }
         const scale = makeElement("videoconvert", "preview-convert") else problem { return .Err(problem) }
         const sink = makeElement("appsink", "") else problem { return .Err(problem) }
-        discard sink.SetText("caps", "video/x-raw,format=RGBA")
+        discard sink.Set("caps", "video/x-raw,format=RGBA")
         discard sink.SetWhole("max-buffers", 1)
         discard sink.SetFlag("drop", true)
         discard sink.SetFlag("sync", false)
-        discard queue.SetText("leaky", "downstream")
+        discard queue.Set("leaky", "downstream")
         discard graph.Add(source)
         discard graph.Add(convert)
         discard graph.Add(tee)
@@ -289,7 +289,7 @@ struct CameraEngine {
         const queue = makeElement("queue", "") else problem { return .Err(problem) }
         const convert = makeElement("videoconvert", "record-convert") else problem { return .Err(problem) }
         const encoder = makeElement("vp8enc", "") else problem { return .Err(problem) }
-        discard encoder.SetText("deadline", "1")
+        discard encoder.Set("deadline", "1")
         discard encoder.SetWhole("cpu-used", 8)
         discard encoder.SetWhole("target-bitrate", 4000000)
         discard encoder.SetWhole("threads", 4)
@@ -545,7 +545,7 @@ fn makeElement(factory String, name String) Result<media.Element, String> {
 fn linkSource(graph media.Element, device CameraDevice, source media.Element, convert media.Element) bool {
     const direction = device.FlipDirection() else { return source.Link(convert) }
     const upright = media.NewNamedElement("videoflip", "upright") else { return source.Link(convert) }
-    discard upright.SetText("video-direction", direction)
+    discard upright.Set("video-direction", direction)
     const raw = media.NewNamedElement("videoconvert", "upright-convert") else { return false }
     discard graph.Add(raw)
     discard graph.Add(upright)
