@@ -6,12 +6,12 @@ import sinty.cells
 import sinty.i18n as i18n
 import sinty.media as media
 import sinty.qr as qr
+import sinty.services as services
 import sinty.textrecognition as textrecognition
 import sit
 import sit.gio as gio
 import std.fs
 import std.text
-import std.time
 import texts
 
 /// The widgets the camera page changes after it is built.
@@ -78,10 +78,7 @@ struct CameraWindow {
 
     fn liveTextActive(self) bool {
         cells.Read<cameraState, bool>(self.state, fn(state cameraState) bool {
-            match state.liveText {
-                Some(session): session.Active()
-                None: false
-            }
+            cells.Peek<textrecognition.LiveTextSession, bool>(state.liveText, false, fn(session textrecognition.LiveTextSession) bool { session.Active() })
         })
     }
 
@@ -102,16 +99,16 @@ struct CameraWindow {
     }
 
     fn setActionEnabled(self, name String, enabled bool) void {
-        const command = self.action(name) else { return }
+        const command = self.command(name) else { return }
         command.SetEnabled(enabled)
     }
 
     fn setActionState(self, name String, value gvariant.Variant) void {
-        const command = self.action(name) else { return }
+        const command = self.command(name) else { return }
         command.SetState(value)
     }
 
-    fn action(self, name String) Option<sit.SimpleAction> {
+    fn command(self, name String) Option<sit.SimpleAction> {
         const group = self.App.ApplicationWindow() else { return .None }
         group.LookupAction(name)
     }
@@ -126,7 +123,7 @@ struct CameraWindow {
         })
         const timers = self.Clone()
         addStateful(group, "timer", .Some("i"), gvariant.Int32(0), fn(value gvariant.Variant) void capture($timers) {
-            const seconds = i32.From(value.Int()) else { return }
+            const seconds = i32.From(value.Signed()) else { return }
             if seconds != 0 && seconds != 3 && seconds != 10 return
             timers.applyTimer(seconds)
         })
@@ -210,7 +207,7 @@ struct CameraWindow {
     }
 
     fn scanQr(self, sample media.Sample) void {
-        const now = time.MonotonicNow() / 1000
+        const now = gio.GetMonotonicTime()
         const due = cells.Change<cameraState, bool>(self.state, fn(&state cameraState) bool capture(now) {
             if now - state.qrScannedAt < 500000 return false
             state.qrScannedAt = now
@@ -240,10 +237,7 @@ struct CameraWindow {
 
     fn openQr(self) void {
         const sample = cells.Read<cameraState, Option<media.Sample>>(self.state, fn(state cameraState) Option<media.Sample> {
-            match state.qrFrame {
-                Some(found): .Some(found.Clone())
-                None: .None
-            }
+            cells.Peek<media.Sample, Option<media.Sample>>(state.qrFrame, .None, fn(found media.Sample) Option<media.Sample> { .Some(found.Clone()) })
         }) else { return }
         const texture = media.SampleTexture(sample) else { return }
         const directory = gio.XdgUserCacheDir() + "/singularity/camera-qr"
@@ -310,10 +304,7 @@ struct CameraWindow {
         self.parts.QrPill.SetVisible(false)
         self.parts.Preview.RemoveCssClass("mirrored")
         const sample = cells.Read<cameraState, Option<media.Sample>>(self.state, fn(state cameraState) Option<media.Sample> {
-            match state.lastFrame {
-                Some(found): .Some(found.Clone())
-                None: .None
-            }
+            cells.Peek<media.Sample, Option<media.Sample>>(state.lastFrame, .None, fn(found media.Sample) Option<media.Sample> { .Some(found.Clone()) })
         }) else {
             self.setLiveTexture(.None)
             return
@@ -324,10 +315,9 @@ struct CameraWindow {
 
     fn setLiveTexture(self, texture Option<sit.Texture>) void {
         const session = cells.Read<cameraState, Option<textrecognition.LiveTextSession>>(self.state, fn(state cameraState) Option<textrecognition.LiveTextSession> {
-            match state.liveText {
-                Some(found): .Some(textrecognition.LiveTextSession { View = found.View Bar = found.Bar.Copy() })
-                None: .None
-            }
+            cells.Peek<textrecognition.LiveTextSession, Option<textrecognition.LiveTextSession>>(state.liveText, .None, fn(found textrecognition.LiveTextSession) Option<textrecognition.LiveTextSession> {
+                .Some(textrecognition.LiveTextSession { View = found.View Bar = found.Bar.Copy() })
+            })
         }) else { return }
         session.SetTexture(texture)
         const previous = cells.Change<cameraState, Option<sit.Texture>>(self.state, fn(&state cameraState) Option<sit.Texture> capture(texture) {
@@ -504,10 +494,16 @@ struct CameraWindow {
 
     fn act(self) void {
         if self.parts.PhotoMode.GetActive() {
-            self.takePhoto() else problem { self.showToast(problem) }
+            match self.takePhoto() {
+                Ok: {}
+                Err(problem): self.showToast(problem)
+            }
             return
         }
-        self.engine.StartRecording() else problem { self.showToast(problem) }
+        match self.engine.StartRecording() {
+            Ok: {}
+            Err(problem): self.showToast(problem)
+        }
     }
 
     fn takePhoto(self) Result<void, String> {
@@ -551,7 +547,7 @@ struct CameraWindow {
         var start i64 = -1
         discard flash.AddTickCallback(fn(clock sit.FrameClock) bool capture(flash, var start) {
             if start < 0 { start = clock.GetFrameTime() }
-            const elapsed = f64.From(clock.GetFrameTime() - start) / 350000.0
+            const elapsed = sinty.FloatOf(clock.GetFrameTime() - start) / 350000.0
             flash.SetOpacity(if elapsed < 1.0 { 1.0 - elapsed } else { 0.0 })
             elapsed < 1.0
         })
@@ -594,10 +590,11 @@ struct CameraWindow {
                 .Some(image)
             },
             fn(loaded Option<sinty.ScaledImage>) void capture($window, $wanted) {
-                const image = loaded else { return }
                 if !text.Equal(window.lastPath(), wanted) return
-                const texture = sinty.ScaledImageTexture(image) else { return }
-                window.lastShot.SetTexture(texture)
+                cells.Look<sinty.ScaledImage>(loaded, fn(image sinty.ScaledImage) void capture(window) {
+                    const texture = sinty.ScaledImageTexture(image) else { return }
+                    window.lastShot.SetTexture(texture)
+                })
             }
         )
     }
@@ -619,7 +616,7 @@ struct CameraWindow {
         if text.ByteLen(path) == 0 return
         var files = texts.NewList()
         files.Append(gio.LocalFileUri(path))
-        sinty.ShareFiles(self.App.Window, files)
+        discard services.ShareFiles(self.App.Window, files)
     }
 
     fn showToast(self, message String) void {
@@ -678,8 +675,7 @@ fn addCommand(group sit.ApplicationWindow, name String, $handler fn() void) void
 fn addStateful(group sit.ApplicationWindow, name String, kind Option<String>, initial gvariant.Variant, $handler fn(gvariant.Variant) void) void {
     const command = sit.NewSimpleActionStateful(name, kind, initial)
     discard command.OnChangeState(fn(value Option<gvariant.Variant>) void capture($handler) {
-        const wanted = value else { return }
-        handler(wanted)
+        cells.Look<gvariant.Variant>(value, fn(wanted gvariant.Variant) void capture(handler) { handler(wanted) })
     })
     group.AddAction(command)
 }
@@ -731,7 +727,7 @@ fn newestShot(directory String, &best i64, &newest String) void {
             newest = path
         }
     }
-    reader.Close() else { return }
+    discard reader.Close()
 }
 
 fn launchFile(window sit.Window, path String) void {
@@ -744,7 +740,7 @@ task openFile(window sit.Window, $path String) void {
     const result = $launching.wait()
     match result {
         Ok(opened): { discard opened }
-        Err(problem): { sit.Warning("camera", problem.Message) }
+        Err(problem): { sit.Warning("camera", sit.LaunchErrorMessage(problem)) }
     }
 }
 
@@ -1015,7 +1011,7 @@ fn addBubbles(window CameraWindow) void {
     const timer = app.AddBubbleIcon("camera-timer-symbolic", i18n.Tr("Timer: Off"), fn() void capture($cycler) { cycler.cycleTimer() })
     const flipper = window.Clone()
     const mirror = app.AddBubbleIcon("camera-mirror-symbolic", i18n.Tr("Mirror Preview"), fn() void capture($flipper) {
-        const command = flipper.action("mirror") else { return }
+        const command = flipper.command("mirror") else { return }
         command.Activate(.None)
     })
     const opener = window.Clone()

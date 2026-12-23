@@ -11,7 +11,6 @@ import sit
 import sit.gio as gio
 import std.env
 import std.text
-import std.time
 import texts
 
 /// A camera, or the test source named by SINGULARITY_CAMERA_SOURCE.
@@ -22,10 +21,7 @@ struct CameraDevice implements col.Cloner<CameraDevice> {
     Rotation i32
 
     fn Clone(self) CameraDevice {
-        const device Option<media.MediaDevice> = match self.Device {
-            Some(found): .Some(found.Clone())
-            None: .None
-        }
+        const device Option<media.MediaDevice> = cells.Peek<media.MediaDevice, Option<media.MediaDevice>>(self.Device, .None, fn(found media.MediaDevice) Option<media.MediaDevice> { .Some(found.Clone()) })
         CameraDevice {
             Name = text.Copy(self.Name)
             Device = device
@@ -40,15 +36,11 @@ struct CameraDevice implements col.Cloner<CameraDevice> {
     }
 
     fn CreateSource(self) Result<media.Element, String> {
-        match self.Device {
-            Some(device): {
-                const source = device.CreateElement("source") else {
-                    return .Err(i18n.Tr("Couldn't open the camera."))
-                }
-                .Ok(source)
-            }
-            None: media.ParseBin(self.Description)
-        }
+        if !self.Device.IsSome() return media.ParseBin(self.Description)
+        const source = cells.Peek<media.MediaDevice, Option<media.Element>>(self.Device, .None, fn(device media.MediaDevice) Option<media.Element> {
+            device.CreateElement("source")
+        }) else { return .Err(i18n.Tr("Couldn't open the camera.")) }
+        .Ok(source)
     }
 }
 
@@ -146,10 +138,7 @@ struct CameraEngine {
 
     fn emit(self, event EngineEvent) void {
         const handler = cells.Read<engineState, Option<sinty.Callback<EngineEvent>>>(self.state, fn(state engineState) Option<sinty.Callback<EngineEvent>> {
-            match state.handler {
-                Some(found): .Some(found.Clone())
-                None: .None
-            }
+            cells.Peek<sinty.Callback<EngineEvent>, Option<sinty.Callback<EngineEvent>>>(state.handler, .None, fn(found sinty.Callback<EngineEvent>) Option<sinty.Callback<EngineEvent>> { .Some(found.Clone()) })
         }) else { return }
         handler.Call(event)
     }
@@ -183,7 +172,8 @@ struct CameraEngine {
 
     fn currentDevice(self) Option<CameraDevice> {
         cells.Read<engineState, Option<CameraDevice>>(self.state, fn(state engineState) Option<CameraDevice> {
-            state.devices.At(state.current)
+            if state.current < 0 || state.current >= state.devices.Len() return .None
+            .Some(col.At<CameraDevice>(state.devices, state.current))
         })
     }
 
@@ -209,7 +199,7 @@ struct CameraEngine {
                 discard index
                 const name = device.Name()
                 if seen.Contains(name) return
-                seen.Append(name)
+                seen.Append($name)
                 found.Push(deviceOf(device))
             })
             state.devices = $found
@@ -231,10 +221,7 @@ struct CameraEngine {
 
     fn play(self) void {
         self.state.Edit(fn(&state engineState) void {
-            match state.graph {
-                Some(graph): { discard graph.SetState(.Playing) }
-                None: {}
-            }
+            cells.Look<media.Element>(state.graph, fn(graph media.Element) void { discard graph.SetState(.Playing) })
         })
     }
 
@@ -335,10 +322,7 @@ struct CameraEngine {
     fn onProblem(self, message media.Message) void {
         const audioFailed = cells.Read<engineState, bool>(self.state, fn(state engineState) bool capture(message) {
             if !state.recording || !state.recordAudio return false
-            match state.audioSource {
-                Some(source): message.From(source)
-                None: false
-            }
+            cells.Peek<media.Element, bool>(state.audioSource, false, fn(source media.Element) bool capture(message) { message.From(source) })
         })
         if !audioFailed {
             const problem = message.Problem()
@@ -364,10 +348,7 @@ struct CameraEngine {
         if text.ByteLen(done) == 0 return
         self.setRecording(false)
         self.state.Edit(fn(&state engineState) void {
-            match state.graph {
-                Some(graph): { discard graph.SetState(.Null) }
-                None: {}
-            }
+            cells.Look<media.Element>(state.graph, fn(graph media.Element) void { discard graph.SetState(.Null) })
         })
         self.emit(.RecordingSaved(path = text.Copy(done)))
         const engine = self.Clone()
@@ -432,10 +413,7 @@ struct CameraEngine {
 
     fn lastSample(self) Option<media.Sample> {
         cells.Read<engineState, Option<media.Sample>>(self.state, fn(state engineState) Option<media.Sample> {
-            match state.last {
-                Some(found): .Some(found.Clone())
-                None: .None
-            }
+            cells.Peek<media.Sample, Option<media.Sample>>(state.last, .None, fn(found media.Sample) Option<media.Sample> { .Some(found.Clone()) })
         })
     }
 
@@ -454,7 +432,7 @@ struct CameraEngine {
         }
         self.play()
         self.setRecording(true)
-        const now = time.MonotonicNow()
+        const now = gio.GetMonotonicTime()
         self.state.Edit(fn(&state engineState) void capture(now) { state.recordStart = now })
         .Ok
     }
@@ -463,19 +441,16 @@ struct CameraEngine {
     fn StopRecording(self) void {
         self.state.Edit(fn(&state engineState) void {
             if !state.recording return
-            match state.graph {
-                Some(graph): { discard graph.SendEnd() }
-                None: {}
-            }
+            cells.Look<media.Element>(state.graph, fn(graph media.Element) void { discard graph.SendEnd() })
         })
     }
 
     /// Whole seconds since the recording started.
     fn RecordingSeconds(self) i64 {
-        const now = time.MonotonicNow()
+        const now = gio.GetMonotonicTime()
         cells.Read<engineState, i64>(self.state, fn(state engineState) i64 capture(now) {
             if !state.recording return 0
-            (now - state.recordStart) / 1000000000
+            (now - state.recordStart) / 1000000
         })
     }
 

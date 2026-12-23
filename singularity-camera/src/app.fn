@@ -18,10 +18,7 @@ struct WindowHolder {
 
     fn Current(self) Option<CameraWindow> {
         cells.Read<heldWindow, Option<CameraWindow>>(self.held, fn(held heldWindow) Option<CameraWindow> {
-            match held.window {
-                Some(found): .Some(found.Clone())
-                None: .None
-            }
+            cells.Peek<CameraWindow, Option<CameraWindow>>(held.window, .None, fn(found CameraWindow) Option<CameraWindow> { .Some(found.Clone()) })
         })
     }
 
@@ -29,13 +26,13 @@ struct WindowHolder {
     fn Show(self) CameraWindow {
         const window = match self.Current() {
             Some(found): found
-            None: self.open()
+            None: self.openWindow()
         }
         window.App.Present()
         window
     }
 
-    fn open(self) CameraWindow {
+    fn openWindow(self) CameraWindow {
         const window = NewCameraWindow(self.host)
         const id = window.App.Window.Id()
         var pending Option<CameraWindow> = .Some(window.Clone())
@@ -155,7 +152,7 @@ struct CameraApp implements sinty.AppState<CameraApp> {
             Some(old): old.App.Destroy()
             None: {}
         }
-        const window = self.holder.open()
+        const window = self.holder.openWindow()
         window.RestoreMigration(data)
         .Some(window.App.Window)
     }
@@ -166,11 +163,11 @@ fn cameraMenubar() sit.Menu {
     const file = sit.NewMenu()
     file.AppendSection(.None, sinty.MenuOf([
         sinty.NewMenuLine(i18n.Tr("Open Last Shot"), "win.open-last"),
-        sinty.NewMenuLine(i18n.Tr("Open Camera Folder"), "win.open-folder"),
+        sinty.NewMenuLine(i18n.Tr("Open Camera Folder"), "win.open-folder")
     ]))
     file.AppendSection(.None, sinty.MenuOf([
         sinty.NewMenuLine(i18n.Tr("Close Window"), "win.close"),
-        sinty.NewMenuLine(i18n.Tr("Quit"), "app.quit"),
+        sinty.NewMenuLine(i18n.Tr("Quit"), "app.quit")
     ]))
     menu.AppendSubmenu(.Some(i18n.Tr("File")), file)
     menu.AppendSubmenu(.Some(i18n.Tr("Edit")), sinty.MenuOf([sinty.NewMenuLine(i18n.Tr("Settings"), "app.settings")]))
@@ -179,19 +176,19 @@ fn cameraMenubar() sit.Menu {
     camera.AppendSection(.None, sinty.MenuOf([
         sinty.NewMenuLine(i18n.Tr("Capture"), "win.shoot"),
         sinty.NewMenuLine(i18n.Tr("Photo"), "win.mode::photo"),
-        sinty.NewMenuLine(i18n.Tr("Video"), "win.mode::video"),
+        sinty.NewMenuLine(i18n.Tr("Video"), "win.mode::video")
     ]))
     const setup = sit.NewMenu()
     setup.AppendSubmenu(.Some(i18n.Tr("Timer")), sinty.MenuOf([
         sinty.NewMenuLine(i18n.Tr("Off"), "win.timer(0)"),
         sinty.NewMenuLine(i18n.Tr("3 Seconds"), "win.timer(3)"),
-        sinty.NewMenuLine(i18n.Tr("10 Seconds"), "win.timer(10)"),
+        sinty.NewMenuLine(i18n.Tr("10 Seconds"), "win.timer(10)")
     ]))
     setup.Append(.Some(i18n.Tr("Mirror Preview")), .Some("win.mirror"))
     camera.AppendSection(.None, setup)
     camera.AppendSection(.None, sinty.MenuOf([
         sinty.NewMenuLine(i18n.Tr("Switch Camera"), "win.switch-camera"),
-        sinty.NewMenuLine(i18n.Tr("Look for Cameras Again"), "win.rescan"),
+        sinty.NewMenuLine(i18n.Tr("Look for Cameras Again"), "win.rescan")
     ]))
     menu.AppendSubmenu(.Some(i18n.Tr("Camera")), camera)
     menu
