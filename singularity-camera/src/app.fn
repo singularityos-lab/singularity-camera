@@ -196,6 +196,13 @@ fn cameraMenubar() sit.Menu {
 
 fn main(args [String]) i32 {
     i18n.SetLocale("singularity-camera", i18n.ProgramLocaleDirectory())
+    var options = sinty.NewAppOptions("singularity-camera")
+    options.Add("photo", "", Tr("Open in photo mode"), "")
+    options.Add("video", "", Tr("Open in video mode"), "")
+    match options.Settle(args) {
+        Some(status): { return status }
+        None: {}
+    }
     sit.ThemeForceScheme(true)
     sinty.RunApp<CameraApp>("dev.sinty.camera", "singularity-camera", Tr("Camera"), true, args, fn(host sinty.AppHost) CameraApp {
         CameraApp {
