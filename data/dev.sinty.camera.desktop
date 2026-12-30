@@ -1,19 +1,29 @@
 [Desktop Entry]
 Name=Camera
+Name[es]=Cámara
+Name[it]=Fotocamera
 Comment=Take photos and record videos
+Comment[es]=Haz fotos y graba vídeos
+Comment[it]=Scatta foto e registra video
 Exec=singularity-camera
 Icon=dev.sinty.camera
 Terminal=false
 Type=Application
 Categories=AudioVideo;Video;Recorder;
 Keywords=camera;webcam;photo;video;record;selfie;picture;
+Keywords[es]=cámara;webcam;foto;vídeo;grabar;selfie;imagen;
+Keywords[it]=fotocamera;webcam;foto;video;registra;selfie;immagine;
 StartupWMClass=dev.sinty.camera
 Actions=photo;video;
 
 [Desktop Action photo]
 Name=Take a Photo
+Name[es]=Hacer una foto
+Name[it]=Scatta una foto
 Exec=singularity-camera --photo
 
 [Desktop Action video]
 Name=Record a Video
+Name[es]=Grabar un vídeo
+Name[it]=Registra un video
 Exec=singularity-camera --video

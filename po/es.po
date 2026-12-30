@@ -1,0 +1,171 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: singularity-camera\n"
+"Language: es\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "10 Seconds"
+msgstr "10 segundos"
+
+msgid "3 Seconds"
+msgstr "3 segundos"
+
+msgid "Calendar event"
+msgstr "Evento del calendario"
+
+msgid "Camera"
+msgstr "Cámara"
+
+msgid "Capture"
+msgstr "Capturar"
+
+msgid "Close Window"
+msgstr "Cerrar ventana"
+
+msgid "Contact card"
+msgstr "Tarjeta de contacto"
+
+msgid "Copy"
+msgstr "Copiar"
+
+msgid "Couldn't open the camera."
+msgstr "No se pudo abrir la cámara."
+
+msgid "Couldn't read the picture."
+msgstr "No se pudo leer la imagen."
+
+msgid "Couldn't save the photo."
+msgstr "No se pudo guardar la foto."
+
+msgid "Couldn't set up the camera stream."
+msgstr "No se pudo preparar la señal de la cámara."
+
+msgid "Couldn't set up video recording."
+msgstr "No se pudo preparar la grabación de vídeo."
+
+msgid "Edit"
+msgstr "Editar"
+
+msgid "File"
+msgstr "Archivo"
+
+msgid "Fullscreen"
+msgstr "Pantalla completa"
+
+msgid "Look Again"
+msgstr "Buscar otra vez"
+
+msgid "Look for Cameras Again"
+msgstr "Buscar cámaras otra vez"
+
+msgid "Mirror Preview"
+msgstr "Vista previa en espejo"
+
+msgid "No camera found. Check that it is connected, on, and not in use by another app."
+msgstr "No se encontró ninguna cámara. Comprueba que esté conectada, encendida y que no la use otra aplicación."
+
+msgid "Off"
+msgstr "Desactivado"
+
+msgid "Open Camera Folder"
+msgstr "Abrir la carpeta de Cámara"
+
+msgid "Open Last Shot"
+msgstr "Abrir la última captura"
+
+msgid "Open in QR Codes"
+msgstr "Abrir en Códigos QR"
+
+msgid "Open in photo mode"
+msgstr "Abrir en modo foto"
+
+msgid "Open in video mode"
+msgstr "Abrir en modo vídeo"
+
+msgid "Open the folder with your shots"
+msgstr "Abrir la carpeta con tus capturas"
+
+msgid "Photo"
+msgstr "Foto"
+
+msgid "Photos and Videos"
+msgstr "Fotos y vídeos"
+
+msgid "Preview Is Mirrored"
+msgstr "La vista previa está en espejo"
+
+msgid "Preview Is Not Mirrored"
+msgstr "La vista previa no está en espejo"
+
+msgid "Quit"
+msgstr "Salir"
+
+msgid "Search for cameras once more"
+msgstr "Buscar cámaras una vez más"
+
+msgid "Settings"
+msgstr "Ajustes"
+
+msgid "Share the Last Photo or Video"
+msgstr "Compartir la última foto o el último vídeo"
+
+msgid "Start Recording (Space)"
+msgstr "Iniciar la grabación (Espacio)"
+
+msgid "Stop Recording (Space)"
+msgstr "Detener la grabación (Espacio)"
+
+msgid "Stop the recording before moving Camera"
+msgstr "Detén la grabación antes de mover Cámara"
+
+msgid "Switch Camera"
+msgstr "Cambiar de cámara"
+
+msgid "Take a Photo (Space)"
+msgstr "Hacer una foto (Espacio)"
+
+#, c-format
+msgid "The %s component of GStreamer is missing."
+msgstr "Falta el componente %s de GStreamer."
+
+msgid "There is no picture from the camera yet."
+msgstr "Aún no hay imagen de la cámara."
+
+msgid "Timer"
+msgstr "Temporizador"
+
+#, c-format
+msgid "Timer %d seconds"
+msgstr "Temporizador de %d segundos"
+
+msgid "Timer off"
+msgstr "Temporizador desactivado"
+
+#, c-format
+msgid "Timer: %d Seconds"
+msgstr "Temporizador: %d segundos"
+
+msgid "Timer: Off"
+msgstr "Temporizador: desactivado"
+
+msgid "Two-factor code"
+msgstr "Código de dos factores"
+
+msgid "Video"
+msgstr "Vídeo"
+
+msgid "View"
+msgstr "Ver"
+
+msgid "Wait for the timer to take the photo before moving Camera"
+msgstr "Espera a que el temporizador haga la foto antes de mover Cámara"
+
+msgid "Wi-Fi network"
+msgstr "Red Wi-Fi"
+
+#, c-format
+msgid "Wi-Fi network %s"
+msgstr "Red Wi-Fi %s"
