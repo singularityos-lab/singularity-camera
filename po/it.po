@@ -169,3 +169,13 @@ msgstr "Rete Wi-Fi"
 #, c-format
 msgid "Wi-Fi network %s"
 msgstr "Rete Wi-Fi %s"
+
+msgid "Unknown app"
+msgstr "App sconosciuta"
+
+msgid "Camera in use"
+msgstr "Fotocamera in uso"
+
+#, c-format
+msgid "Camera in use by %s"
+msgstr "Fotocamera in uso da %s"
